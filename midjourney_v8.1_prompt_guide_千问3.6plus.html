@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Midjourney v8.1 提示词工程指南 — 分域自适应策略</title>
+<style>
+:root {
+  --bg: #0e1117; --card: #161b22; --border: #30363d; --text: #c9d1d9;
+  --h1: #f0f6fc; --accent: #58a6ff; --green: #3fb950; --orange: #d29922;
+  --red: #f85149; --purple: #bc8cff; --cyan: #39d2c0;
+  --s1: #d4a574; --s2: #8b5e83; --s3: #e8444a; --s4: #f0a0b0;
+  --s5: #39d2c0; --s6: #d29922; --s7: #3fb950; --s8: #c0935a;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font: 16px/1.7 'Segoe UI', system-ui, sans-serif; }
+.container { max-width: 960px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+/* Hero */
+.hero { text-align: center; padding: 4rem 1rem 3rem; background: linear-gradient(180deg, #1a1040 0%, var(--bg) 100%); border-bottom: 1px solid var(--border); margin-bottom: 3rem; }
+.hero h1 { font-size: 2.2rem; color: var(--h1); margin-bottom: 0.6rem; letter-spacing: 0.02em; }
+.hero .sub { color: var(--accent); font-size: 1.05rem; }
+.hero .tags { margin-top: 1rem; display: flex; justify-content: center; gap: 0.5rem; flex-wrap: wrap; }
+.tag { display: inline-block; padding: 0.2rem 0.7rem; border-radius: 99px; font-size: 0.78rem; font-weight: 600; }
+.tag-blue { background: #1f3a5f; color: #58a6ff; }
+.tag-green { background: #1a3a2a; color: #3fb950; }
+.tag-orange { background: #3a2a1a; color: #d29922; }
+
+/* Sections */
+h2 { color: var(--h1); font-size: 1.5rem; margin: 3rem 0 1rem; padding-bottom: 0.5rem; border-bottom: 2px solid var(--accent); }
+h3 { color: var(--accent); font-size: 1.15rem; margin: 1.8rem 0 0.8rem; }
+h4 { color: var(--purple); font-size: 1rem; margin: 1.2rem 0 0.5rem; }
+p, li { margin-bottom: 0.5rem; }
+ul, ol { padding-left: 1.5rem; }
+strong { color: var(--h1); }
+code { background: #1f2937; padding: 0.15em 0.4em; border-radius: 4px; font-size: 0.88em; color: var(--cyan); }
+
+/* Cards */
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1.2rem 1.5rem; margin: 1rem 0; }
+.card-warn { border-left: 4px solid var(--red); }
+.card-info { border-left: 4px solid var(--accent); }
+.card-ok { border-left: 4px solid var(--green); }
+.card-title { font-weight: 700; color: var(--h1); margin-bottom: 0.4rem; font-size: 0.95rem; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.9rem; }
+th { background: #1f2937; color: var(--accent); text-align: left; padding: 0.6rem 0.8rem; border: 1px solid var(--border); }
+td { padding: 0.5rem 0.8rem; border: 1px solid var(--border); }
+tr:hover td { background: #1a2332; }
+
+/* Spectrum Bar */
+.spectrum { display: flex; border-radius: 8px; overflow: hidden; margin: 1rem 0; height: 48px; font-size: 0.78rem; font-weight: 600; }
+.spectrum div { display: flex; align-items: center; justify-content: center; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+
+/* Badge */
+.badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; color: #fff; vertical-align: middle; }
+
+/* Compare */
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin: 1rem 0; }
+@media (max-width: 640px) { .compare { grid-template-columns: 1fr; } }
+.compare .col { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.2rem; }
+.compare .col h4 { margin-top: 0; }
+
+/* Code block */
+.prompt-box { background: #0d1117; border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.2rem; margin: 0.8rem 0; font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 0.85rem; line-height: 1.6; color: #e6edf3; white-space: pre-wrap; word-break: break-word; position: relative; }
+.prompt-box .label { position: absolute; top: 0; right: 0; padding: 0.15rem 0.6rem; border-radius: 0 8px 0 6px; font-size: 0.7rem; font-weight: 700; }
+.prompt-box .label-a { background: var(--green); color: #000; }
+.prompt-box .label-b { background: var(--orange); color: #000; }
+.prompt-box .label-c { background: var(--accent); color: #000; }
+.prompt-box .hl { color: var(--cyan); font-weight: 700; }
+.prompt-box .neg { color: var(--red); }
+.prompt-box .atm { color: var(--purple); }
+.prompt-box .param { color: var(--orange); }
+
+/* Flow */
+.flow { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin: 1rem 0; font-size: 0.85rem; }
+.flow-step { background: #1f2937; border: 1px solid var(--border); border-radius: 8px; padding: 0.4rem 0.8rem; }
+.flow-arrow { color: var(--accent); font-size: 1.2rem; }
+
+/* Checklist */
+.checklist { list-style: none; padding-left: 0; }
+.checklist li { padding: 0.4rem 0; padding-left: 1.8rem; position: relative; }
+.checklist li::before { content: '✅'; position: absolute; left: 0; }
+
+/* Diagram: density spectrum */
+.density-row { display: flex; align-items: center; margin: 0.6rem 0; gap: 0.8rem; }
+.density-label { width: 140px; text-align: right; font-size: 0.85rem; font-weight: 600; flex-shrink: 0; }
+.density-bar { flex: 1; height: 28px; border-radius: 6px; position: relative; overflow: hidden; }
+.density-bar .fill { height: 100%; border-radius: 6px; display: flex; align-items: center; padding-left: 0.6rem; font-size: 0.75rem; font-weight: 700; color: #fff; }
+.density-val { width: 50px; font-size: 0.82rem; color: var(--accent); font-weight: 700; }
+
+/* Pitfall cards */
+.pitfall { background: linear-gradient(135deg, #1a1520, var(--card)); border: 1px solid #3a2040; border-radius: 10px; padding: 1.2rem 1.5rem; margin: 1rem 0; }
+.pitfall .myth { color: var(--red); font-weight: 700; margin-bottom: 0.3rem; }
+.pitfall .truth { color: var(--green); font-weight: 700; margin-bottom: 0.3rem; }
+
+details { margin: 0.8rem 0; }
+summary { cursor: pointer; font-weight: 700; color: var(--accent); padding: 0.4rem 0; }
+summary:hover { color: var(--h1); }
+</style>
+</head>
+<body>
+
+<!-- ==================== HERO ==================== -->
+<div class="hero">
+  <h1>Midjourney v8.1 提示词工程指南</h1>
+  <div class="sub">分域自适应策略 — 从视觉语义密度到精准 Stylize 校准</div>
+  <div class="tags">
+    <span class="tag tag-blue">v8.1 专用</span>
+    <span class="tag tag-green">法阵 / 纹样素材</span>
+    <span class="tag tag-orange">白线黑底矢量</span>
+  </div>
+</div>
+
+<div class="container">
+
+<!-- ==================== 1. CORE THEORY ==================== -->
+<h2>一、核心理论：视觉语义密度分水岭</h2>
+
+<div class="card card-info">
+  <div class="card-title">为什么同一套提示词在不同文化域的表现天差地别？</div>
+  <p>扩散模型的训练数据<strong>并非均匀分布</strong>。当你写下 <code>Chinese dragon</code>、<code>acanthus scroll</code>、<code>steampunk gear</code> 时，模型背后关联的视觉先验（visual prior）<strong>厚度截然不同</strong>。</p>
+</div>
+
+<h3>1.1 语义密度频谱</h3>
+<p>每个文化域在扩散模型训练集中的"视觉经典储量"可以用<strong>语义密度</strong>来衡量：</p>
+
+<div style="margin:1.5rem 0">
+  <div class="density-row">
+    <div class="density-label"><span class="badge" style="background:var(--s3)">S3</span> 中式仙侠</div>
+    <div class="density-bar" style="background:#1a1a2a"><div class="fill" style="width:95%;background:linear-gradient(90deg,var(--s3),#ff6666)">千年规范化造型 · 博物馆级训练数据</div></div>
+    <div class="density-val">95%</div>
+  </div>
+  <div class="density-row">
+    <div class="density-label"><span class="badge" style="background:var(--s4)">S4</span> 日式和风</div>
+    <div class="density-bar" style="background:#1a1a2a"><div class="fill" style="width:92%;background:linear-gradient(90deg,var(--s4),#ff8888)">浮世绘 · 家纹 · 千年美学体系</div></div>
+    <div class="density-val">92%</div>
+  </div>
+  <div class="density-row">
+    <div class="density-label"><span class="badge" style="background:var(--s7)">S7</span> 凯尔特</div>
+    <div class="density-bar" style="background:#1a1a2a"><div class="fill" style="width:90%;background:linear-gradient(90deg,var(--s7),#66cc88)">结绳纹 · 手抄本装饰 · 高度规范化</div></div>
+    <div class="density-val">90%</div>
+  </div>
+  <div class="density-row">
+    <div class="density-label"><span class="badge" style="background:var(--s6)">S6</span> 炼金术</div>
+    <div class="density-bar" style="background:#1a1a2a"><div class="fill" style="width:88%;background:linear-gradient(90deg,var(--s6),#eebb44)">赫尔墨斯传统 · 符号学体系</div></div>
+    <div class="density-val">88%</div>
+  </div>
+  <div class="density-row">
+    <div class="density-label"><span class="badge" style="background:var(--s1)">S1</span> 西方古典</div>
+    <div class="density-bar" style="background:#1a1a2a"><div class="fill" style="width:75%;background:linear-gradient(90deg,var(--s1),#eebb88)">建筑史 · 纹章学 · 有通用化稀释</div></div>
+    <div class="density-val">75%</div>
+  </div>
+  <div class="density-row">
+    <div class="density-label"><span class="badge" style="background:var(--s2)">S2</span> 暗黑哥特</div>
+    <div class="density-bar" style="background:#1a1a2a"><div class="fill" style="width:70%;background:linear-gradient(90deg,var(--s2),#aa77aa)">哥特建筑 · 亚文化融合</div></div>
+    <div class="density-val">70%</div>
+  </div>
+  <div class="density-row">
+    <div class="density-label"><span class="badge" style="background:var(--s5)">S5</span> 赛博科幻</div>
+    <div class="density-bar" style="background:#1a1a2a"><div class="fill" style="width:35%;background:linear-gradient(90deg,var(--s5),#22aa99)">~40年亚文化 · 形态高度离散</div></div>
+    <div class="density-val">35%</div>
+  </div>
+  <div class="density-row">
+    <div class="density-label"><span class="badge" style="background:var(--s8)">S8</span> 蒸汽朋克</div>
+    <div class="density-bar" style="background:#1a1a2a"><div class="fill" style="width:30%;background:linear-gradient(90deg,var(--s8),#aa7733)">~150年 · 视觉规范未定型</div></div>
+    <div class="density-val">30%</div>
+  </div>
+</div>
+
+<h3>1.2 核心推论</h3>
+<div class="compare">
+  <div class="col" style="border-top:3px solid var(--green)">
+    <h4 style="color:var(--green)">高密度域 → 释放</h4>
+    <p>提示词任务是<strong>释放</strong>模型已有的文化直觉。短关键词 + 氛围词 + 高 stylize → 模型自动"回忆"精美经典。</p>
+    <p style="font-size:0.85rem;color:var(--orange)">类比：给一个敦煌研究专家说"画个飞天"，他能凭直觉画出精美作品。</p>
+  </div>
+  <div class="col" style="border-top:3px solid var(--red)">
+    <h4 style="color:var(--red)">低密度域 → 构建</h4>
+    <p>提示词任务是<strong>构建</strong>模型缺失的结构蓝图。精确描述 + 组件位置 + 低 stylize → 防止退化为简陋图标。</p>
+    <p style="font-size:0.85rem;color:var(--orange)">类比：让一个没见过机械表的人画机芯，必须给详细工程图。</p>
+  </div>
+</div>
+
+<!-- ==================== 2. STYLIZE ==================== -->
+<h2>二、<code>--stylize</code> 分域校准</h2>
+
+<h3>2.1 <code>--s</code> 的本质</h3>
+<p><code>--stylize</code> 控制模型在<strong>语义遵从</strong>与<strong>审美涌现</strong>之间的权重分配：</p>
+
+<div class="spectrum">
+  <div style="flex:1;background:linear-gradient(90deg,#2a4060,#1a3050)">--s 0<br>100% 遵从字面</div>
+  <div style="flex:1;background:linear-gradient(90deg,#2a5040,#204530)">--s 50<br>平衡</div>
+  <div style="flex:1;background:linear-gradient(90deg,#4a3060,#3a2550)">--s 100<br>最大审美自由</div>
+</div>
+
+<div class="card card-warn">
+  <div class="card-title">关键洞察</div>
+  <p><code>--s</code> 不是"越高越好"。对蒸汽朋克用 <code>--s 100</code>，模型"自由发挥"出的可能是一个简陋齿轮图标——因为它的蒸汽朋克视觉记忆库太浅了。</p>
+</div>
+
+<h3>2.2 三档策略总览</h3>
+<table>
+  <tr><th>档位</th><th>适用域</th><th><code>--s</code> 值</th><th>策略</th></tr>
+  <tr><td><strong>文化类</strong></td><td><span class="badge" style="background:var(--s3)">S3</span> <span class="badge" style="background:var(--s4)">S4</span> <span class="badge" style="background:var(--s6)">S6</span> <span class="badge" style="background:var(--s7)">S7</span></td><td><code>100</code></td><td>释放文化直觉</td></tr>
+  <tr><td><strong>中间类</strong></td><td><span class="badge" style="background:var(--s1)">S1</span> <span class="badge" style="background:var(--s2)">S2</span></td><td><code>90</code></td><td>稍收，避免通用化</td></tr>
+  <tr><td><strong>机械类</strong></td><td><span class="badge" style="background:var(--s5)">S5</span> <span class="badge" style="background:var(--s8)">S8</span></td><td><code>60–85</code></td><td>结构引导，按子类分档</td></tr>
+</table>
+
+<h3>2.3 机械类子类别精细分档</h3>
+<p>同一风格域内，不同素材类型的复杂度也不同：</p>
+<table>
+  <tr><th>子类别</th><th><code>--s</code></th><th>分档逻辑</th></tr>
+  <tr><td>strip 环带</td><td><code>80</code></td><td><code>--tile</code> 提供额外形态约束</td></tr>
+  <tr><td>fill 填充</td><td><code>80</code></td><td><code>--tile</code> 提供额外形态约束</td></tr>
+  <tr><td>wing 羽翼</td><td><code>80</code></td><td>翼型跨文化共性较多</td></tr>
+  <tr><td>ornament 装饰件</td><td><code>75</code></td><td>独立物件需更多结构指令</td></tr>
+  <tr><td><strong>emblem 徽章</strong></td><td><code style="color:var(--red)">70</code></td><td>核心焦点，结构精度最高</td></tr>
+  <tr><td>cross 十字</td><td><code>65</code></td><td>长比例素材易退化为简单线条</td></tr>
+  <tr><td>stud 钉饰</td><td><code style="color:var(--red)">60</code></td><td>最小元素，最易退化为圆点</td></tr>
+  <tr><td>完整法阵</td><td><code>85</code></td><td>多环嵌套需协调布局空间</td></tr>
+</table>
+
+<!-- ==================== 3. TWO ARCHITECTURES ==================== -->
+<h2>三、两种提示词架构</h2>
+
+<h3>3.1 架构 A：氛围驱动（Atmosphere-Driven）</h3>
+<p>适用于<strong>文化类 + 中间类</strong>。依赖模型的文化视觉记忆。</p>
+
+<div class="flow">
+  <div class="flow-step" style="background:#1a2a1a;border-color:var(--green)">2-3 元素组合</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step" style="background:#2a1a2a;border-color:var(--purple)">氛围词</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step" style="background:#1a2a3a;border-color:var(--accent)">使用场景</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step" style="background:#2a1a1a;border-color:var(--red)">技术约束 + 否定链</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step" style="background:#2a2a1a;border-color:var(--orange)">参数</div>
+</div>
+
+<div class="prompt-box"><span class="label label-a">中式仙侠 · strip</span>Seamless celestial band of <span class="hl">flowing ruyi cloud scrolls</span> interlaced
+with <span class="hl">tiny lingzhi mushroom sprigs</span>, <span class="atm">ethereal immortal atmosphere</span>.
+For wrapping around a magic-circle ring. White on pure black,
+high contrast vector. <span class="neg">No text, no gradients, no gray, no shading.</span>
+<span class="param">--ar 4:1 --s 100 --tile</span></div>
+
+<p><strong>要点：</strong>2-3 个文化母题组合（如意云 + 灵芝），氛围词激活美学方向，描述相对简短。</p>
+
+<h3>3.2 架构 B：蓝图驱动（Blueprint-Driven）</h3>
+<p>适用于<strong>通用/机械类</strong>。必须提供微观结构蓝图。</p>
+
+<div class="flow">
+  <div class="flow-step" style="background:#1a2a3a;border-color:var(--cyan)">精确结构蓝图</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step" style="background:#2a1a2a;border-color:var(--purple)">氛围词</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step" style="background:#1a1a2a;border-color:var(--accent)">背景 #000000</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step" style="background:#2a1a1a;border-color:var(--red)">自然语言否定</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step" style="background:#2a2a1a;border-color:var(--orange)">参数</div>
+</div>
+
+<div class="prompt-box"><span class="label label-c">蒸汽朋克 · emblem</span>One centered large gear cog badge emblem for the core of a magic
+circle — <span class="hl">a dominant twelve-tooth gear</span> with <span class="hl">a smaller interlocking
+cog inside</span>, <span class="hl">brass rivet ring border</span>, and <span class="hl">a compass needle at center</span>.
+<span class="atm">Industrial Victorian authority</span>. White on pure black (#000000).
+<span class="neg">No gray, no gradients, no shading, no text, no watermark.</span>
+High contrast clean vector art. <span class="param">--ar 1:1 --s 70</span></div>
+
+<p><strong>要点：</strong>每个组件的<strong>齿数、位置关系、层级嵌套、材质暗示</strong>全部写清楚。</p>
+
+<h3>3.3 A版 vs B版 vs C版 — 设计哲学对比</h3>
+<div class="card card-info">
+<table>
+  <tr><th></th><th>A版（氛围优先）</th><th>B版（结构优先）</th><th>C版（分域自适应）</th></tr>
+  <tr><td>中式</td><td style="color:var(--green)">★★★ 优秀</td><td style="color:var(--red)">★☆☆ 压制涌现</td><td style="color:var(--green)">★★★ 保持优秀</td></tr>
+  <tr><td>蒸汽朋克</td><td style="color:var(--red)">★☆☆ 简陋图标</td><td style="color:var(--green)">★★★ 结构精美</td><td style="color:var(--green)">★★★ 显著提升</td></tr>
+  <tr><td>stylize</td><td>统一 100</td><td>分档 60-85</td><td>分域 60-100</td></tr>
+  <tr><td>否定方式</td><td><code>--no</code>（已废弃）</td><td>自然语言</td><td>自然语言</td></tr>
+  <tr><td>核心问题</td><td>机械类缺结构指导</td><td>文化类被过度约束</td><td>—</td></tr>
+</table>
+</div>
+
+<!-- ==================== 4. V8.1 BEHAVIORS ==================== -->
+<h2>四、v8.1 关键行为</h2>
+
+<h3>4.1 <code>--no</code> 参数已废弃</h3>
+<div class="compare">
+  <div class="col" style="border-top:3px solid var(--red)">
+    <h4 style="color:var(--red)">❌ 旧写法（无效）</h4>
+    <div class="prompt-box" style="border-color:var(--red)">--no text gradient gray shading</div>
+  </div>
+  <div class="col" style="border-top:3px solid var(--green)">
+    <h4 style="color:var(--green)">✅ 正确写法</h4>
+    <div class="prompt-box" style="border-color:var(--green)">No text, no gradients, no gray, no shading, no watermark.</div>
+  </div>
+</div>
+
+<h3>4.2 背景纯黑 — 双重约束</h3>
+<div class="card card-ok">
+  <p><strong>层 1（色值指定）：</strong><code>White on pure black (#000000).</code></p>
+  <p><strong>层 2（语义排斥）：</strong><code>No gray</code> 写入否定链</p>
+  <p>两层保障缺一不可，否则 v8.1 容易产生灰色偏移。</p>
+</div>
+
+<h3>4.3 <code>--tile</code> 的隐式约束</h3>
+<table>
+  <tr><th>规则</th><th>适用子类别</th><th>原因</th></tr>
+  <tr><td><strong>必须加</strong> <code>--tile</code></td><td>strip、fill</td><td>确保连续平铺，约束构图节奏</td></tr>
+  <tr><td><strong>不加</strong> <code>--tile</code></td><td>ornament、stud、emblem、cross、wing、法阵</td><td>独立物件不需要平铺</td></tr>
+</table>
+
+<!-- ==================== 5. PITFALLS ==================== -->
+<h2>五、常见陷阱</h2>
+
+<div class="pitfall">
+  <div class="myth">❌ 陷阱 1：极简 = 高效</div>
+  <p>单一母题描述（如 <code>palmette leaf</code>）触发模型的<strong>图像检索模式</strong>——在训练集中找最平均的图片，而非创意合成。</p>
+  <div class="truth">✅ 正解：提供 2-3 元素组合 + 氛围词，激活视觉合成模式</div>
+</div>
+
+<div class="pitfall">
+  <div class="myth">❌ 陷阱 2：统一参数适用所有场景</div>
+  <p>中式用 <code>--s 60</code> 会压制文化涌现，蒸汽朋克用 <code>--s 100</code> 会产生简陋图标——因为视觉语义密度不同。</p>
+  <div class="truth">✅ 正解：必须按域的语义密度匹配 --s 值</div>
+</div>
+
+<div class="pitfall">
+  <div class="myth">❌ 陷阱 3：否定链是可选的</div>
+  <p>不加否定 → 灰色渐变、文字水印、摄影质感随机出现。</p>
+  <div class="truth">✅ 正解：每条提示词必含完整否定链</div>
+</div>
+
+<div class="pitfall">
+  <div class="myth">❌ 陷阱 4：省略使用场景</div>
+  <p>不写 "For wrapping around a magic-circle ring"，模型不知道纹样用途，比例/构图容易出问题。</p>
+  <div class="truth">✅ 正解：使用场景是不可省略的上下文信息</div>
+</div>
+
+<!-- ==================== 6. DECISION TREE ==================== -->
+<h2>六、新增风格域决策树</h2>
+
+<div class="flow" style="font-size:0.9rem;">
+  <div class="flow-step" style="background:#1a2a3a;border-color:var(--accent);font-weight:700">新域</div>
+  <span class="flow-arrow">→</span>
+  <div class="flow-step">有 500+ 年视觉规范传统？</div>
+</div>
+<div style="margin-left:2rem">
+  <div class="flow" style="margin:0.3rem 0">
+    <span style="color:var(--green);font-weight:700">YES →</span>
+    <div class="flow-step" style="background:#1a2a1a;border-color:var(--green)">文化类：--s 100 · 氛围驱动</div>
+  </div>
+  <div class="flow" style="margin:0.3rem 0">
+    <span style="color:var(--red);font-weight:700">NO →</span>
+    <span>100-500 年学术传统？</span>
+  </div>
+  <div style="margin-left:2rem">
+    <div class="flow" style="margin:0.3rem 0">
+      <span style="color:var(--green);font-weight:700">YES →</span>
+      <div class="flow-step" style="background:#2a2a1a;border-color:var(--orange)">中间类：--s 90 · 氛围稍收</div>
+    </div>
+    <div class="flow" style="margin:0.3rem 0">
+      <span style="color:var(--red);font-weight:700">NO →</span>
+      <div class="flow-step" style="background:#2a1a1a;border-color:var(--red)">机械类：--s 60-85 · 蓝图驱动</div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== 7. ITERATION ==================== -->
+<h2>七、迭代调优指南</h2>
+
+<table>
+  <tr><th>症状</th><th>诊断</th><th>处方</th></tr>
+  <tr><td>结果太简陋 / 图标化</td><td>结构信息不足 + stylize 过高</td><td>加结构蓝图 + <strong>降</strong> stylize</td></tr>
+  <tr><td>结果太生硬 / 机械感</td><td>约束过紧 + 缺氛围引导</td><td>加氛围词 + <strong>升</strong> stylize</td></tr>
+  <tr><td>出现灰色 / 渐变</td><td>否定链不完整</td><td>强化否定 + 加 <code>(#000000)</code></td></tr>
+  <tr><td>条带不连续 / 有断裂</td><td>缺 <code>--tile</code></td><td>加 <code>--tile</code></td></tr>
+  <tr><td>构图居中死板</td><td>缺使用场景描述</td><td>加 "For wrapping around..." 等上下文</td></tr>
+  <tr><td>文化元素走样</td><td>stylize 过低压制文化涌现</td><td>升至 <code>--s 100</code></td></tr>
+</table>
+
+<!-- ==================== 8. CHECKLIST ==================== -->
+<h2>八、自检清单</h2>
+
+<div class="card card-ok">
+<ul class="checklist">
+  <li>目标域的视觉语义密度等级判断正确？</li>
+  <li><code>--s</code> 值按分域策略设定？</li>
+  <li>文化类用了 2-3 元素组合（非单一母题）？</li>
+  <li>机械类提供了微观结构蓝图（齿数/位置/层级）？</li>
+  <li>包含使用场景（for magic-circle ring 等）？</li>
+  <li>包含完整否定链（No text / gradients / gray / shading / watermark）？</li>
+  <li>未使用已废弃的 <code>--no</code> 参数？</li>
+  <li>strip / fill 已加 <code>--tile</code>？</li>
+  <li>氛围词到位（机械类也需要）？</li>
+  <li>背景有 <code>#000000</code> 双重约束？</li>
+</ul>
+</div>
+
+<!-- ==================== 9. EVALUATION ==================== -->
+<h2>九、生成结果评判五维标准</h2>
+
+<table>
+  <tr><th>维度</th><th>满分表现</th><th>常见扣分项</th></tr>
+  <tr><td><strong>无缝拼接</strong></td><td>strip/fill 左右完美接续，无断裂</td><td>边缘元素截断、节奏中断</td></tr>
+  <tr><td><strong>呼吸节奏</strong></td><td>疏密交替有韵律，不单调</td><td>过于均匀 / 一成不变</td></tr>
+  <tr><td><strong>矢量感</strong></td><td>纯白线条、纯黑背景、无灰度</td><td>灰色渐变、摄影质感、阴影</td></tr>
+  <tr><td><strong>文化准确</strong></td><td>元素符合该域视觉规范</td><td>张冠李戴、臆造符号</td></tr>
+  <tr><td><strong>横向可读</strong></td><td>作为环带时可清晰辨识图案</td><td>过于密集 / 线条纠缠</td></tr>
+</table>
+
+<div style="margin:4rem 0 2rem;text-align:center;color:#555;font-size:0.82rem">
+  <p>文件版本：C版 · 分域自适应策略 | 基于 A/B 版对比实验提炼</p>
+  <p>关联文件：asset-production-guide-A/B/C.html | midjourney-prompt-design.mdc</p>
+</div>
+
+</div>
+</body>
+</html>
